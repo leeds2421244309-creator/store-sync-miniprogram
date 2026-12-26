@@ -1,0 +1,38 @@
+
+# Dependencies
+node_modules/
+miniprogram_npm/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# WeChat Developer Tools private settings
+project.private.config.json
+**/project.private.config.json
+
+# Build output
+dist/
+unpackage/
+.output/
+coverage/
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+
+# Logs and temporary files
+*.log
+*.tmp
+
+# IDE and OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
