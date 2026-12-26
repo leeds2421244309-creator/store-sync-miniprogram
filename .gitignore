@@ -36,3 +36,8 @@ venv/
 .vscode/
 .DS_Store
 Thumbs.db
+
+
+# Ignore WeChat private project settings
+/project.private.config.json
+/miniprogram/project.private.config.json
