@@ -1,0 +1,11 @@
+<view class="container">
+  <view class="logo-area">
+    <view class="logo-text">StoreSync</view>
+    <view class="logo-sub">门店业务协同平台</view>
+  </view>
+  <view class="btn-area">
+    <button class="login-btn" bindtap="onWechatLogin" loading="{{loading}}">
+      微信授权登录
+    </button>
+  </view>
+</view>

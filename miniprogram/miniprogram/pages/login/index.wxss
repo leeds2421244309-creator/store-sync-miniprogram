@@ -1,0 +1,19 @@
+.container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 100vh;
+  padding: 120rpx 60rpx 80rpx;
+  box-sizing: border-box;
+}
+.logo-area { text-align: center; }
+.logo-text { font-size: 64rpx; font-weight: bold; color: #159B83; }
+.logo-sub { font-size: 28rpx; color: #999; margin-top: 16rpx; }
+.btn-area { width: 100%; }
+.login-btn {
+  background: #159B83;
+  color: #fff;
+  border-radius: 48rpx;
+  font-size: 32rpx;
+}

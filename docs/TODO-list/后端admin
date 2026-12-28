@@ -1,0 +1,149 @@
+
+# StoreSync 开发 TodoList（进度锚点）
+
+> 用途：长链路开发的进度记忆锚点。每次开发前先读本文件，每次完成后更新本文件。
+
+> 当 AI 忘记进度时，用户提醒其查阅本文件。
+
+> 上游文档：docs/需求分析.md (V1.1)、docs/技术框架.md (V1.0)、docs/产品设计/StoreSync_产品设计_V1.0.md
+
+> 配套日志：docs/log/1228启动前进度和待办.md
+
+---
+
+## 0. 关键决策快照（写代码前必看）
+
+| 决策项 | 定版 | 来源 |
+|---|---|---|
+| 小程序框架 | **微信小程序原生** | 需求分析 §9.1 / 技术框架技术栈表 |
+| 小程序前端语言 | Vue 3 + TypeScript | 需求分析 §9.1 |
+| Web 管理后台 | Vue 3 + Vite + TypeScript + Element Plus | 需求分析 §9.1 |
+| 后端 | Python + FastAPI + SQLAlchemy 2.0 | 需求分析 §9.1 |
+| 数据库 | MySQL 8.0 + Alembic 迁移 | 需求分析 §9.1 |
+| 文件存储 | 腾讯云 COS（私有读写）+ STS 临时凭证直传 | 技术框架 §三 |
+| 身份认证 | JWT | 需求分析 §9.1 |
+| 架构 | 前后端分离轻量单体，不引入 Redis/Celery/微服务 | 技术框架 §六 |
+| MVP 周期 | 7 天，2026.12.26 启动，计划 2027.01.04 交付 | 需求分析 §01 |
+
+
+---
+
+## 1. 当前进度基线（更新至 2026-12-28 15:30）
+
+### ✅ 已完成
+
+- 需求分析、产品设计（业务流程图/页面结构图）、技术选型文档齐全
+- GitHub 仓库 + .gitignore（已排除 .env、私有配置、构建产物）
+- 原生微信小程序工程可启动（当前仍是云开发 QuickStart 模板，待清理）
+- FastAPI 后端骨架 + 目录结构（api/v1、core、db、models、schemas、services、repositories、utils）
+- **数据库设计文档**：docs/db-design.md（16 张表详设 + Q1-Q9 决策映射）
+- **后端基础设施**：统一响应 common.py、异常 exceptions.py、JWT security.py、权限 permissions.py（Q6 读写分离）、路由聚合、COS 骨架 cos_service.py
+- **Model 层全部完成**：16 张表 SQLAlchemy Model（models/user.py、org.py、task.py、submission.py、log.py、base.py）
+- **数据库环境全部打通**：MySQL root 密码、storesync 库、.env、SQLAlchemy 连接验证（MySQL 26.7.0）、Alembic init + env.py 配置 Base.metadata
+- **首次迁移已执行**：autogenerate + upgrade head，16 张业务表 + alembic_version 表已建好（迁移版本 071a30c41d33）
+- 微信 AppID 已填入 .env（WECHAT_SECRET 待填，小程序登录时需要）
+
+### 🟡 进行中 / 未完成
+
+- API-01 登录认证：Web 后台账号密码登录 ✅ 已实测通过（admin/admin123）；微信 code2session 已写好，等 WECHAT_SECRET 填入后联调
+- 三端 API 通信规范 docs/api-spec.md —— 未建立（可后补）
+- 小程序模板清理、Vue 3 管理后台初始化 —— 未做
+
+### ❌ 未开始
+
+- 阶段 4 其余接口（API-02~API-11）、阶段 5 前端开发、联调、测试、部署
+
+---
+
+## 2. 阻塞项 / 待确认（不解决会阻塞对应开发）
+
+| 编号 | 待确认项 | 来源 | 阻塞 | 暂定默认值（未确认前按此写，标注待定） |
+|---|---|---|---|---|
+| Q1 | 门店注册被驳回后是否允许重新提交 | 需求 §5.1 / 产品 §3.1 | StoreRegistration 状态机、Models | 允许重新提交 |
+| Q2 | 一个用户是否允许关联多个门店 | 需求 §5.1 / 产品 §3.1 | User/UserRelation 表结构 | 不允许 |
+| Q3 | 一个门店是否允许存在多个管理用户 | 需求 §5.1 | 权限模型/UserRelation | 不允许 |
+| Q4 | 门店修改品牌归属是否需重新审核 | 需求 §5.1 | Store.brand_id 变更流程 | 需重新审核 |
+| Q5 | 品牌管理员是否只读，还是开放部分管理操作 | 产品 §3.2 / §2.4 | 权限模型 | MVP 默认只读（仅查看所属品牌） |
+| Q6 | 品牌管理员独立登录入口 vs 同后台按角色显示 | 产品 §3.3 | 登录/路由设计 | 同一 Web 后台按角色显示，当前第一阶段暂时不开发 |
+| Q7 | 审核退回后是改原提交再提交，还是新建提交版本 | 产品 §3.7 | Submission 版本模型 | 新建提交版本，保留历史快照（需求 §5.5 已确认"重新提交保留之前版本"） |
+| Q8 | 任务截止/逾期/提醒是否纳入第一版 | 产品 §3.5 | Task 状态机 | 第一版含截止时间字段与"已截止"状态，提醒（订阅消息）延后 |
+| Q9 | 订单管理第一版范围、门店端是否需订单页 | 产品 §3.6 / 需求 F20 | 是否建 Order 模型 | **不纳入 MVP**（需求已明确 F20 暂不纳入），后台订单菜单先不做或留空 |
+
+> Q7、Q9 已基本能从需求文档推出结论，可直接按暂定执行；Q1–Q6 建议在写 Models/权限前最终确认。
+
+---
+
+## 3. TodoList（按阶段，含依赖与交付物）
+
+> 状态标记：⬜ 未开始 / 🟡 进行中 / ✅ 完成 / ⛔ 阻塞
+
+### 阶段 0：文档与规范对齐（无依赖，可立即做）
+
+| ID | 任务 | 状态 | 交付物 / 涉及文件 | 备注 |
+|---|---|---|---|---|
+| D-02 | 建立三端统一 API 通信规范文档 | ⬜ | docs/api-spec.md（新建） | 含：统一响应格式 {code,message,data}、分页约定、错误码、鉴权头 Authorization: Bearer、字段命名（snake_case vs camelCase 统一） |
+| D-03 | 确认 Q1–Q9 待确认项，回填本文件第 2 节 | ⬜ | 本文件 | 用户已确认|
+| D-04 | 设计第一版数据库 ER 图 / 表结构文档 | ✅ | docs/db-design.md | 基于需求 §6.3 的实体；与 Models 同步 |
+
+### 阶段 1：数据库环境（⛔ 当前阻塞点，需用户本地操作）
+
+| ID | 任务 | 状态 | 交付物 | 依赖 |
+|---|---|---|---|---|
+| DB-01 | 完成 MySQL Configurator，设置 root 密码并验证 `mysql -u root -p` 可登录 | ✅ | 本地环境 | 用户操作 |
+| DB-02 | 创建 storesync 库：`CREATE DATABASE storesync DEFAULT CHARSET utf8mb4 COLLATE utf8mb4_unicode_ci;` | ✅ | 本地库 | DB-01 |
+| DB-03 | 新建 `backend/.env`（参考 .env.example），填 DATABASE_PASSWORD 等 | ✅ | backend/.env | DB-01 |
+| DB-04 | 新建 `backend/.env.example` 占位模板（可入库） | ✅ | backend/.env.example | 无 |
+| DB-05 | 编写并运行连接测试脚本，验证 SQLAlchemy engine.connect() 成功 | ✅ | 已验证（MySQL 26.7.0） | DB-02/03 |
+| DB-06 | 初始化 Alembic：`alembic init alembic`，配置 env.py 指向 Base.metadata | ✅ | backend/alembic/ | DB-05 |
+
+### 阶段 2：后端基础设施（不依赖 DB 连通，可与阶段 1 并行）
+
+| ID | 任务 | 状态 | 交付物 | 备注 |
+|---|---|---|---|---|
+| BE-01 | 统一响应模型 R\<T\> + 分页结构 | ✅ | app/schemas/common.py | |
+| BE-02 | 全局异常处理器 + 业务异常类 | ✅ | app/core/exceptions.py、main.py 注册 | |
+| BE-03 | JWT 安全模块（签发/校验/依赖） | ✅ | app/core/security.py | 依赖 .env 中 JWT_SECRET，先写逻辑 |
+| BE-04 | 权限依赖骨架（角色/数据归属校验） | ✅ | app/core/permissions.py | 依赖 Q5/Q6 确认，Q6 已落地读写分离 |
+| BE-05 | API v1 路由聚合入口 | ✅ | app/api/v1/__init__.py | |
+| BE-06 | COS 服务模块骨架（STS 凭证、文件元数据） | ✅ | app/services/cos_service.py | 密钥等 .env，先写逻辑 |
+
+### 阶段 3：数据模型与迁移（⚠️ 必须与数据库同步，每个模块：Model→迁移→执行）
+
+> 铁律：表结构变更**必须**走 Alembic 迁移，禁止手改库不记录。每写一个 Model 同步生成并执行迁移。
+
+| ID | 模块 | Models | 迁移 | 执行 | 状态 | 依赖 |
+|---|---|---|---|---|---|---|
+| M-01 | 用户与角色 | User / Role / UserRole | alembic revision --autogenerate | upgrade head | ✅ | DB-06, Q2/Q3 |
+| M-02 | 品牌 | Brand | 同上 | 同上 | ✅ | DB-06 |
+| M-03 | 门店与注册 | Store / StoreRegistration / UserRelation | 同上 | 同上 | ✅ | DB-06, Q1/Q2/Q4 |
+| M-04 | 任务模板与版本 | TaskTemplate / TaskTemplateVersion | 同上 | 同上 | ✅ | DB-06 |
+| M-05 | 任务发布 | Task / TaskAssignment | 同上 | 同上 | ✅ | DB-06, Q8 |
+| M-06 | 提交与草稿 | SubmissionDraft / Submission / SubmissionFile | 同上 | 同上 | ✅ | DB-06, Q7 |
+| M-07 | 审核 | Review | 同上 | 同上 | ✅ | DB-06 |
+| M-08 | 操作日志 | OperationLog | 同上 | 同上 | ✅ | DB-06 |
+
+> 每个 Model 必含：主键、外键、索引/唯一约束、utf8mb4、created_at/updated_at。完成 D-04（ER 图）后再批量写 M-01~M-08 更高效。
+
+### 阶段 4：后端业务接口（按模块，Schema→Service→API→注册路由）
+
+| ID | 接口模块 | 状态 | 依赖 |
+|---|---|---|---|
+| API-01 | 登录认证（微信登录 code2session、手机号绑定、JWT 签发） | ✅ | Web登录+微信配置已生效，等真code联调 |
+| API-02 | 品牌管理（CRUD） | ✅ | 已实测通过：创建/列表/详情/更新/软删除 |
+| API-03 | 门店注册与审核（提交申请、服务商确认/驳回、状态查询） | ✅ | 已实测：提交→待确认→审核通过→stores表写入+user_relations关联 |
+| API-04 | 用户与组织权限 | ⬜ | M-01/03, BE-04, Q5/Q6 |
+| API-05 | 任务模板与版本（创建/编辑/版本管理） | ✅ | 已实测：草稿创建→版本固化→模板变已发布 |
+| API-06 | 任务发布（按品牌/指定门店，生成 TaskAssignment） | ✅ | 已实测：按品牌发布→自动生成门店分配 |
+| API-07 | 门店任务中心（列表/详情/状态） | ✅ | 已实测：我的任务列表含表单schema |
+| API-08 | 动态表单填写 + 草稿保存/恢复 | ✅ | 已实测：存草稿→状态变草稿中 |
+| API-09 | 文件上传授权（STS 凭证）+ 文件元数据落库 | ⬜ | BE-06, M-06, COS 配置 |
+| API-10 | 正式提交 + 审核（通过/退回）+ 历史记录 | ✅ | 已实测：提交→待审核→审核通过→任务完成 |
+| API-11 | 任务进度统计 | ✅ | 已实测：工作台概览返回品牌/门店/待审核/任务状态分布 |
+
+### 阶段 5：前端工程初始化（与后端可并行，需先定规范 D-02）
+
+| ID | 任务 | 状态 | 交付物 | 备注 |
+|---|---|---|---|---|
+| FE-02 | 小程序 app.json 注册页面、全局样式、请求封装（wx.request 拦截器、token 注入、错误统一处理） | ⬜ | miniprogram/miniprogram/ | |
+| FE-03 | 小程序页面：登录注册、首页、任务中心、任务详情/表单、提交记录、个人中心 | ⬜ | miniprogram/miniprogram/pages/ | 按产品 §2.2 清单 |
+| FE-04 | 初始化 Vue 3 管理后台（Vite + TS + Element Plus + Pinia + Vue
