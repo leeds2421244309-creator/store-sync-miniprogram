@@ -28,9 +28,14 @@ def create_brand(db: Session, data) -> Brand:
     return brand
 
 
-def list_brands(db: Session, page: int, page_size: int, keyword: Optional[str] = None):
+def list_brands(db: Session, page: int, page_size: int, keyword: Optional[str] = None,
+                scope_brand_id: Optional[int] = None):
+    """R1 修复：brand_admin 时 scope_brand_id 不为 None，只返回该品牌。"""
     stmt = select(Brand).where(Brand.is_deleted == 0)
     count_stmt = select(func.count(Brand.id)).where(Brand.is_deleted == 0)
+    if scope_brand_id is not None:
+        stmt = stmt.where(Brand.id == scope_brand_id)
+        count_stmt = count_stmt.where(Brand.id == scope_brand_id)
     if keyword:
         like = f"%{keyword}%"
         stmt = stmt.where(Brand.brand_name.like(like))
@@ -40,9 +45,12 @@ def list_brands(db: Session, page: int, page_size: int, keyword: Optional[str] =
     return rows, total
 
 
-def get_brand(db: Session, brand_id: int) -> Brand:
+def get_brand(db: Session, brand_id: int, scope_brand_id: Optional[int] = None) -> Brand:
+    """R1 修复：brand_admin 时校验品牌归属，不属于当前品牌返回 404。"""
     brand = db.execute(select(Brand).where(Brand.id == brand_id, Brand.is_deleted == 0)).scalar_one_or_none()
     if brand is None:
+        raise NotFoundError("品牌不存在")
+    if scope_brand_id is not None and brand.id != scope_brand_id:
         raise NotFoundError("品牌不存在")
     return brand
 

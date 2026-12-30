@@ -52,15 +52,18 @@ def list_registrations(
     page_size: int,
     status: Optional[int] = None,
     brand_id: Optional[int] = None,
+    scope_brand_id: Optional[int] = None,
 ):
+    """R1 修复：brand_admin 时强制按 scope_brand_id 过滤，忽略前端传入的 brand_id。"""
+    effective_brand_id = scope_brand_id if scope_brand_id is not None else brand_id
     stmt = select(StoreRegistration).where(StoreRegistration.is_deleted == 0)
     count_stmt = select(func.count(StoreRegistration.id)).where(StoreRegistration.is_deleted == 0)
     if status is not None:
         stmt = stmt.where(StoreRegistration.status == status)
         count_stmt = count_stmt.where(StoreRegistration.status == status)
-    if brand_id is not None:
-        stmt = stmt.where(StoreRegistration.brand_id == brand_id)
-        count_stmt = count_stmt.where(StoreRegistration.brand_id == brand_id)
+    if effective_brand_id is not None:
+        stmt = stmt.where(StoreRegistration.brand_id == effective_brand_id)
+        count_stmt = count_stmt.where(StoreRegistration.brand_id == effective_brand_id)
     total = db.execute(count_stmt).scalar_one()
     rows = db.execute(
         stmt.order_by(StoreRegistration.id.desc()).offset((page - 1) * page_size).limit(page_size)
@@ -68,11 +71,14 @@ def list_registrations(
     return rows, total
 
 
-def get_registration(db: Session, reg_id: int) -> StoreRegistration:
+def get_registration(db: Session, reg_id: int, scope_brand_id: Optional[int] = None) -> StoreRegistration:
+    """R1 修复：brand_admin 时校验注册申请所属品牌，不属于当前品牌返回 404。"""
     reg = db.execute(
         select(StoreRegistration).where(StoreRegistration.id == reg_id, StoreRegistration.is_deleted == 0)
     ).scalar_one_or_none()
     if reg is None:
+        raise NotFoundError("注册申请不存在")
+    if scope_brand_id is not None and reg.brand_id != scope_brand_id:
         raise NotFoundError("注册申请不存在")
     return reg
 

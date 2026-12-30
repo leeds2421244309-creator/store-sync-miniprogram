@@ -26,12 +26,15 @@ def create_template(db: Session, brand_id: int, name: str, description: Optional
     return template
 
 
-def list_templates(db: Session, page: int, page_size: int, brand_id: Optional[int] = None):
+def list_templates(db: Session, page: int, page_size: int, brand_id: Optional[int] = None,
+                  scope_brand_id: Optional[int] = None):
+    """R1 修复：brand_admin 时强制按 scope_brand_id 过滤，忽略前端传入的 brand_id。"""
+    effective_brand_id = scope_brand_id if scope_brand_id is not None else brand_id
     stmt = select(TaskTemplate).where(TaskTemplate.is_deleted == 0)
     count_stmt = select(func.count(TaskTemplate.id)).where(TaskTemplate.is_deleted == 0)
-    if brand_id is not None:
-        stmt = stmt.where(TaskTemplate.brand_id == brand_id)
-        count_stmt = count_stmt.where(TaskTemplate.brand_id == brand_id)
+    if effective_brand_id is not None:
+        stmt = stmt.where(TaskTemplate.brand_id == effective_brand_id)
+        count_stmt = count_stmt.where(TaskTemplate.brand_id == effective_brand_id)
     total = db.execute(count_stmt).scalar_one()
     rows = db.execute(
         stmt.order_by(TaskTemplate.id.desc()).offset((page - 1) * page_size).limit(page_size)
@@ -39,11 +42,14 @@ def list_templates(db: Session, page: int, page_size: int, brand_id: Optional[in
     return rows, total
 
 
-def get_template(db: Session, template_id: int) -> TaskTemplate:
+def get_template(db: Session, template_id: int, scope_brand_id: Optional[int] = None) -> TaskTemplate:
+    """R1 修复：brand_admin 时校验模板所属品牌，不属于当前品牌返回 404。"""
     t = db.execute(
         select(TaskTemplate).where(TaskTemplate.id == template_id, TaskTemplate.is_deleted == 0)
     ).scalar_one_or_none()
     if t is None:
+        raise NotFoundError("任务模板不存在")
+    if scope_brand_id is not None and t.brand_id != scope_brand_id:
         raise NotFoundError("任务模板不存在")
     return t
 

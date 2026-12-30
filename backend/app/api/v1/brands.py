@@ -9,6 +9,7 @@ from app.models.user import User
 from app.schemas.brand import BrandCreateRequest, BrandResponse, BrandUpdateRequest
 from app.schemas.common import ApiResponse, PageData
 from app.services import brand_service
+from app.services.brand_scope import get_admin_brand_id
 
 router = APIRouter(prefix="/brands", tags=["品牌"])
 
@@ -25,16 +26,18 @@ def list_brands(
     page_size: int = Query(20, ge=1, le=100),
     keyword: str = Query(None),
     db: Session = Depends(get_db),
-    _: User = Depends(web_guard),
+    current: User = Depends(web_guard),
 ):
-    rows, total = brand_service.list_brands(db, page, page_size, keyword)
+    scope_brand_id = get_admin_brand_id(db, current)
+    rows, total = brand_service.list_brands(db, page, page_size, keyword, scope_brand_id)
     items = [BrandResponse.model_validate(r).model_dump() for r in rows]
     return ApiResponse.ok(PageData.build(items, total, page, page_size)).model_dump()
 
 
 @router.get("/{brand_id}", summary="品牌详情")
-def get_brand(brand_id: int, db: Session = Depends(get_db), _: User = Depends(web_guard)):
-    brand = brand_service.get_brand(db, brand_id)
+def get_brand(brand_id: int, db: Session = Depends(get_db), current: User = Depends(web_guard)):
+    scope_brand_id = get_admin_brand_id(db, current)
+    brand = brand_service.get_brand(db, brand_id, scope_brand_id)
     return ApiResponse.ok(BrandResponse.model_validate(brand)).model_dump()
 
 

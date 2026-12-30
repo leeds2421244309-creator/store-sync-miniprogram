@@ -51,7 +51,32 @@ async def require_provider(request: Request, user=Depends(get_current_user)):
 
 
 async def require_store_user(request: Request, user=Depends(get_current_user)):
-    """小程序端守卫：门店用户。"""
-    if STORE_USER not in get_user_roles(user):
+    """小程序端守卫：门店用户。
+
+    R7 加固：必须**仅**具有 store_user 角色，拒绝多角色账号（provider+store_user、
+    brand_admin+store_user），防止角色边界被意外扩大。
+    """
+    user_roles = get_user_roles(user)
+    if PROVIDER in user_roles or BRAND_ADMIN in user_roles:
+        raise ForbiddenError("门店账号不能同时具有管理后台角色")
+    if STORE_USER not in user_roles:
         raise ForbiddenError("请使用门店账号访问")
+    return user
+
+
+async def require_store_applicant(request: Request, user=Depends(get_current_user)):
+    """门店注册申请人守卫（R7 新增）。
+
+    业务背景：新用户微信首次登录时无任何角色，审核通过后才会获得 store_user
+    角色（由运维手动分配）。因此注册申请接口不能用 require_store_user，否则会
+    阻断新用户注册流程。
+
+    规则：
+    - 拒绝 provider（服务商不能提交门店注册申请）
+    - 拒绝 brand_admin（品牌管理员不能提交门店注册申请）
+    - 允许：无角色的新用户（候选申请人）、已有的 store_user（补注册/重新申请）
+    """
+    user_roles = get_user_roles(user)
+    if PROVIDER in user_roles or BRAND_ADMIN in user_roles:
+        raise ForbiddenError("管理后台账号不能提交门店注册申请")
     return user

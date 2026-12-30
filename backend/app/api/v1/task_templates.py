@@ -15,6 +15,7 @@ from app.schemas.task_template import (
     VersionResponse,
 )
 from app.services import task_template_service
+from app.services.brand_scope import get_admin_brand_id
 
 router = APIRouter(prefix="/task-templates", tags=["任务模板"])
 
@@ -35,16 +36,18 @@ def list_templates(
     page_size: int = Query(20, ge=1, le=100),
     brand_id: int = Query(None),
     db: Session = Depends(get_db),
-    _: User = Depends(web_guard),
+    current: User = Depends(web_guard),
 ):
-    rows, total = task_template_service.list_templates(db, page, page_size, brand_id)
+    scope_brand_id = get_admin_brand_id(db, current)
+    rows, total = task_template_service.list_templates(db, page, page_size, brand_id, scope_brand_id)
     items = [TemplateResponse.model_validate(r).model_dump() for r in rows]
     return ApiResponse.ok(PageData.build(items, total, page, page_size)).model_dump()
 
 
 @router.get("/{template_id}", summary="模板详情")
-def get_template(template_id: int, db: Session = Depends(get_db), _: User = Depends(web_guard)):
-    t = task_template_service.get_template(db, template_id)
+def get_template(template_id: int, db: Session = Depends(get_db), current: User = Depends(web_guard)):
+    scope_brand_id = get_admin_brand_id(db, current)
+    t = task_template_service.get_template(db, template_id, scope_brand_id)
     return ApiResponse.ok(TemplateResponse.model_validate(t)).model_dump()
 
 
@@ -71,7 +74,9 @@ def create_version(
 
 
 @router.get("/{template_id}/versions", summary="模板版本列表")
-def list_versions(template_id: int, db: Session = Depends(get_db), _: User = Depends(web_guard)):
+def list_versions(template_id: int, db: Session = Depends(get_db), current: User = Depends(web_guard)):
+    scope_brand_id = get_admin_brand_id(db, current)
+    task_template_service.get_template(db, template_id, scope_brand_id)
     rows = task_template_service.list_versions(db, template_id)
     items = [VersionResponse.model_validate(r).model_dump() for r in rows]
     return ApiResponse.ok(items).model_dump()

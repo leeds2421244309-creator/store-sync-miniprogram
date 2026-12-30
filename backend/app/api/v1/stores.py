@@ -7,7 +7,7 @@
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
-from app.core.permissions import get_current_user, web_guard
+from app.core.permissions import get_current_user, require_store_applicant, web_guard
 from app.db.session import get_db
 from app.models.user import User
 from app.schemas.common import ApiResponse, PageData
@@ -17,6 +17,7 @@ from app.schemas.store import (
     RegistrationSubmitRequest,
 )
 from app.services import store_service
+from app.services.brand_scope import get_admin_brand_id
 
 router = APIRouter(tags=["门店注册"])
 
@@ -27,7 +28,7 @@ router = APIRouter(tags=["门店注册"])
 def submit_registration(
     body: RegistrationSubmitRequest,
     db: Session = Depends(get_db),
-    current: User = Depends(get_current_user),
+    current: User = Depends(require_store_applicant),
 ):
     reg = store_service.submit_registration(db, current.id, body)
     return ApiResponse.ok(RegistrationResponse.model_validate(reg)).model_dump()
@@ -52,9 +53,10 @@ def list_registrations(
     status: int = Query(None, description="0待确认 1已通过 2已驳回"),
     brand_id: int = Query(None),
     db: Session = Depends(get_db),
-    _: User = Depends(web_guard),
+    current: User = Depends(web_guard),
 ):
-    rows, total = store_service.list_registrations(db, page, page_size, status, brand_id)
+    scope_brand_id = get_admin_brand_id(db, current)
+    rows, total = store_service.list_registrations(db, page, page_size, status, brand_id, scope_brand_id)
     items = [RegistrationResponse.model_validate(r).model_dump() for r in rows]
     return ApiResponse.ok(PageData.build(items, total, page, page_size)).model_dump()
 
@@ -63,9 +65,10 @@ def list_registrations(
 def get_registration(
     reg_id: int,
     db: Session = Depends(get_db),
-    _: User = Depends(web_guard),
+    current: User = Depends(web_guard),
 ):
-    reg = store_service.get_registration(db, reg_id)
+    scope_brand_id = get_admin_brand_id(db, current)
+    reg = store_service.get_registration(db, reg_id, scope_brand_id)
     return ApiResponse.ok(RegistrationResponse.model_validate(reg)).model_dump()
 
 
